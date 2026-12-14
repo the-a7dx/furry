@@ -105,7 +105,7 @@
     .stat-box {
       background: var(--card-glass); border: 1px solid var(--card-border);
       border-radius: 16px; padding: 10px 4px; text-align: center;
-      backdrop-filter: blur(14px);
+      
       box-shadow: 0 4px 12px rgba(42, 24, 21, 0.05);
     }
     .stat-num { font-size: 18px; font-weight: 800; display: block; }
@@ -118,7 +118,7 @@
     .glass-card {
       background: var(--card-glass); border: 1px solid var(--card-border);
       border-radius: 22px; padding: 16px; margin-bottom: 14px;
-      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      
       box-shadow: 0 8px 24px rgba(42, 24, 21, 0.06);
     }
     .section-title { font-size: 14px; font-weight: 800; color: var(--burgundy); margin: 0 0 10px 0; display: flex; align-items: center; justify-content: space-between; }
@@ -456,18 +456,93 @@
       { name: "أسود وجملي", c1: "#141414", c2: "#c18b4e" }
     ];
 
+    const CACHE_KEY_ORDERS = "furry_orders_cache_v2";
+    const CACHE_KEY_BL = "furry_bl_cache_v2";
+    const DRAFT_KEY = "furry_form_draft_v2";
+
     let selectedSize = "L";
     let selectedColor = COLORS[0].name;
     let currentQty = 1;
     let cart = [];
-    let allOrders = [];
-    let blacklist = [];
+    let allOrders = JSON.parse(localStorage.getItem(CACHE_KEY_ORDERS) || "[]");
+    let blacklist = JSON.parse(localStorage.getItem(CACHE_KEY_BL) || "[]");
     let currentFilter = "الكل";
+    let isSyncing = false;
 
     window.onload = () => {
       renderSelectors();
-      loadData();
+      restoreDraft();
+      // عرض فوري للبيانات المحفوظة محلياً خلال 0.01 ثانية بدون انتظار السيرفر
+      updateStats();
+      renderOrders();
+      renderTools();
+      // مزامنة صامتة في الخلفية مع Google Sheets
+      loadData(true);
+      setupAutoDraft();
     };
+
+    // حفظ تلقائي لكل حرف يُكتب في النموذج حتى لا يضيع أبداً عند التنقل أو إغلاق التطبيق
+    function setupAutoDraft() {
+      const fields = ["rawWhatsapp", "custName", "custPhone", "custLocation", "totalPrice", "paymentStatus", "orderNotes", "giftText"];
+      fields.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener("input", saveDraft);
+        if (el && el.tagName === "SELECT") el.addEventListener("change", saveDraft);
+      });
+    }
+
+    function saveDraft() {
+      const draft = {
+        rawWhatsapp: document.getElementById("rawWhatsapp").value,
+        custName: document.getElementById("custName").value,
+        custPhone: document.getElementById("custPhone").value,
+        custLocation: document.getElementById("custLocation").value,
+        totalPrice: document.getElementById("totalPrice").value,
+        paymentStatus: document.getElementById("paymentStatus").value,
+        orderNotes: document.getElementById("orderNotes").value,
+        isGift: document.getElementById("isGift").checked,
+        giftText: document.getElementById("giftText").value,
+        cart: cart,
+        selectedSize: selectedSize,
+        selectedColor: selectedColor
+      };
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    }
+
+    function restoreDraft() {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (d.rawWhatsapp) document.getElementById("rawWhatsapp").value = d.rawWhatsapp;
+        if (d.custName) document.getElementById("custName").value = d.custName;
+        if (d.custPhone) {
+          document.getElementById("custPhone").value = d.custPhone;
+          checkCustomerHistory(d.custPhone);
+        }
+        if (d.custLocation) document.getElementById("custLocation").value = d.custLocation;
+        if (d.totalPrice) document.getElementById("totalPrice").value = d.totalPrice;
+        if (d.paymentStatus) document.getElementById("paymentStatus").value = d.paymentStatus;
+        if (d.orderNotes) document.getElementById("orderNotes").value = d.orderNotes;
+        if (d.isGift) {
+          document.getElementById("isGift").checked = true;
+          document.getElementById("giftText").style.display = "block";
+        }
+        if (d.giftText) document.getElementById("giftText").value = d.giftText;
+        if (Array.isArray(d.cart)) {
+          cart = d.cart;
+          renderCart();
+        }
+        if (d.selectedSize) selectedSize = d.selectedSize;
+        if (d.selectedColor) selectedColor = d.selectedColor;
+        renderSelectors();
+      } catch (e) {}
+    }
+
+    function persistCache() {
+      localStorage.setItem(CACHE_KEY_ORDERS, JSON.stringify(allOrders));
+      localStorage.setItem(CACHE_KEY_BL, JSON.stringify(blacklist));
+    }
 
     function renderSelectors() {
       const sBox = document.getElementById("sizesContainer");
@@ -484,8 +559,8 @@
       `).join("");
     }
 
-    function selectSize(s) { selectedSize = s; renderSelectors(); }
-    function selectColor(c) { selectedColor = c; renderSelectors(); }
+    function selectSize(s) { selectedSize = s; renderSelectors(); saveDraft(); }
+    function selectColor(c) { selectedColor = c; renderSelectors(); saveDraft(); }
     function changeQty(delta) {
       currentQty = Math.max(1, currentQty + delta);
       document.getElementById("itemQty").innerText = currentQty;
@@ -496,12 +571,14 @@
       currentQty = 1;
       document.getElementById("itemQty").innerText = "1";
       renderCart();
+      saveDraft();
       showToast("تمت إضافة الفروة للطلب");
     }
 
     function removeCartItem(index) {
       cart.splice(index, 1);
       renderCart();
+      saveDraft();
     }
 
     function renderCart() {
@@ -510,7 +587,7 @@
       list.innerHTML = cart.map((item, idx) => `
         <div class="cart-pill">
           <span>🧥 <b>${item.color}</b> | مقاس <b>${item.size}</b> × ${item.qty}</span>
-          <span style="color:var(--danger); cursor:pointer; font-weight:800;" onclick="removeCartItem(${idx})">✕</span>
+          <span style="color:var(--danger); cursor:pointer; font-weight:800; padding:0 6px;" onclick="removeCartItem(${idx})">✕</span>
         </div>
       `).join("");
     }
@@ -523,6 +600,7 @@
     function toggleGiftUI() {
       const isChecked = document.getElementById("isGift").checked;
       document.getElementById("giftText").style.display = isChecked ? "block" : "none";
+      saveDraft();
     }
 
     function parseWhatsapp() {
@@ -544,6 +622,7 @@
         const locLine = lines.find(l => !l.includes(phoneMatch ? phoneMatch[0] : "___") && l !== lines[0]);
         if (locLine) document.getElementById("custLocation").value = locLine.replace(/(العنوان|الولاية|المنطقة)\s*[:：-]\s*/g, "");
       }
+      saveDraft();
       showToast("تم استخراج البيانات");
     }
 
@@ -572,6 +651,22 @@
       }
     }
 
+    function getLocalTimestamp() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    // إرسال سريع ومتوافق 100% مع iOS Safari بدون حظر CORS
+    function sendToGoogleSheet(payload) {
+      return fetch(SCRIPT_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+    }
+
     async function submitOrder() {
       const name = document.getElementById("custName").value.trim();
       const phone = document.getElementById("custPhone").value.trim();
@@ -582,15 +677,45 @@
         return;
       }
 
-      if (cart.length === 0) {
-        cart.push({ color: selectedColor, size: selectedSize, qty: currentQty });
-      }
+      const orderItems = cart.length > 0
+        ? [...cart]
+        : [{ color: selectedColor, size: selectedSize, qty: currentQty }];
 
-      const itemsSummary = cart.map(i => `${i.color} (${i.size}) × ${i.qty}`).join(" + ");
-      const totalQty = cart.reduce((acc, i) => acc + i.qty, 0);
+      const itemsSummary = orderItems.map(i => `${i.color} (${i.size}) × ${i.qty}`).join(" + ");
+      const totalQty = orderItems.reduce((acc, i) => acc + i.qty, 0);
       const isGift = document.getElementById("isGift").checked;
       const giftText = isGift ? (document.getElementById("giftText").value.trim() || "إهداء بدون عبارة") : "بدون إهداء";
+      const totalPrice = document.getElementById("totalPrice").value || 0;
+      const paymentStatus = document.getElementById("paymentStatus").value;
+      const notes = document.getElementById("orderNotes").value.trim();
 
+      // 1. الحفظ الفوري (Optimistic UI) في التطبيق والذاكرة المحلية خلال جزء من الثانية!
+      const tempId = "FR-" + (1001 + allOrders.length);
+      const newOrderObj = {
+        id: tempId,
+        date: getLocalTimestamp(),
+        name: name,
+        phone: phone,
+        location: location,
+        items: itemsSummary,
+        qty: totalQty,
+        gift: giftText,
+        price: totalPrice,
+        payment: paymentStatus,
+        status: "قيد التجهيز",
+        updatedAt: getLocalTimestamp(),
+        notes: notes
+      };
+
+      allOrders.unshift(newOrderObj);
+      persistCache();
+      updateStats();
+      renderOrders();
+      renderTools();
+      resetForm();
+      showToast("⚡ تم حفظ الطلب فوراً!");
+
+      // 2. الإرسال في الخلفية إلى Google Sheets دون تجميد الشاشة
       const payload = {
         action: "addOrder",
         customerName: name,
@@ -599,28 +724,17 @@
         itemsSummary: itemsSummary,
         totalQty: totalQty,
         giftText: giftText,
-        totalPrice: document.getElementById("totalPrice").value || 0,
-        paymentStatus: document.getElementById("paymentStatus").value,
-        notes: document.getElementById("orderNotes").value.trim()
+        totalPrice: totalPrice,
+        paymentStatus: paymentStatus,
+        notes: notes
       };
 
-      const btn = document.getElementById("saveBtn");
-      btn.disabled = true;
-      btn.innerText = "⏳ جاري الحفظ في السجل...";
-
       try {
-        await fetch(SCRIPT_URL, {
-          method: "POST",
-          body: JSON.stringify(payload)
-        });
-        showToast("✅ تم حفظ الطلب بنجاح!");
-        resetForm();
-        await loadData();
+        await sendToGoogleSheet(payload);
+        // تحديث رقم الطلب الرسمي من الشيت بصمت بعد ثانيتين
+        setTimeout(() => loadData(true), 2000);
       } catch (e) {
-        showToast("حدث خطأ في الاتصال، تأكد من رابط السكربت");
-      } finally {
-        btn.disabled = false;
-        btn.innerText = "💾 حفظ الطلب في السجل";
+        console.error("Background sync error:", e);
       }
     }
 
@@ -636,22 +750,36 @@
       document.getElementById("giftText").style.display = "none";
       document.getElementById("phoneAlert").className = "phone-alert";
       cart = [];
+      currentQty = 1;
+      document.getElementById("itemQty").innerText = "1";
       renderCart();
+      localStorage.removeItem(DRAFT_KEY);
     }
 
-    async function loadData() {
+    async function loadData(silent = false) {
+      if (isSyncing) return;
+      isSyncing = true;
+      const syncBtn = document.querySelector(".sync-btn");
+      if (syncBtn && !silent) syncBtn.innerText = "⏳ ...";
+
       try {
-        const res = await fetch(`${SCRIPT_URL}?action=getOrders`);
+        const res = await fetch(`${SCRIPT_URL}?action=getOrders&t=${Date.now()}`);
         const data = await res.json();
         if (data.status === "success") {
           allOrders = data.orders || [];
           blacklist = data.blacklist || [];
+          persistCache();
           updateStats();
           renderOrders();
           renderTools();
+          if (!silent) showToast("✅ تم تحديث السجل");
         }
       } catch (e) {
         console.error(e);
+        if (!silent) showToast("⚠️ تعذر الاتصال بالسحابة، يتم عرض المحفوظ محلياً");
+      } finally {
+        isSyncing = false;
+        if (syncBtn) syncBtn.innerText = "🔄 تحديث";
       }
     }
 
@@ -733,13 +861,32 @@
     }
 
     async function changeOrderStatus(orderId, newStatus, addToBlacklist = false) {
-      showToast("جاري تحديث الحالة...");
-      await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "updateStatus", orderId, newStatus, addToBlacklist })
-      });
-      await loadData();
-      showToast(`تم التحويل إلى: ${newStatus}`);
+      // تحديث فوري على الشاشة والذاكرة المحلية
+      const target = allOrders.find(o => o.id === orderId);
+      if (target) {
+        target.status = newStatus;
+        target.updatedAt = getLocalTimestamp();
+        if (addToBlacklist) {
+          blacklist.unshift({
+            phone: target.phone,
+            name: target.name,
+            reason: "رفض استلام / احتيال",
+            date: getLocalTimestamp()
+          });
+        }
+        persistCache();
+        updateStats();
+        renderOrders();
+        renderTools();
+      }
+      showToast(`⚡ تم التحويل إلى: ${newStatus}`);
+
+      // تحديث Google Sheets في الخلفية
+      try {
+        await sendToGoogleSheet({ action: "updateStatus", orderId, newStatus, addToBlacklist });
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     function markAsReturn(orderId) {
@@ -774,15 +921,25 @@
       const reason = document.getElementById("blReason").value.trim();
       if (!phone) { showToast("أدخل الرقم أولاً"); return; }
 
-      await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "addBlacklist", phone, name, reason })
+      blacklist.unshift({
+        phone: phone,
+        name: name || "غير معروف",
+        reason: reason || "بلاغ احتيال",
+        date: getLocalTimestamp()
       });
+      persistCache();
+      renderTools();
+
       document.getElementById("blPhone").value = "";
       document.getElementById("blName").value = "";
       document.getElementById("blReason").value = "";
-      showToast("🚫 تم حظر الرقم بنجاح");
-      await loadData();
+      showToast("🚫 تم حظر الرقم فوراً");
+
+      try {
+        await sendToGoogleSheet({ action: "addBlacklist", phone, name, reason });
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     function shareDelivery(name, phone, loc, price, pay) {
@@ -842,13 +999,14 @@
       document.getElementById(`view-${viewName}`).classList.add("active");
       document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
       navEl.classList.add("active");
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
 
     function showToast(msg) {
       const t = document.getElementById("toast");
       t.innerText = msg;
       t.style.display = "block";
-      setTimeout(() => { t.style.display = "none"; }, 2500);
+      setTimeout(() => { t.style.display = "none"; }, 2200);
     }
   </script>
 </body>
