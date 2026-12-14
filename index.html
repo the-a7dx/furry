@@ -906,7 +906,7 @@
             <div class="gift-card">
               <img src="${GIFT_CARD_BG}" class="card-bg" alt="بطاقة إهداء فروهة" />
               <div class="card-text">${cardText}</div>
-              <div class="card-meta">${o.id} • ${o.phone}</div>
+              <div class="card-meta">${o.id}</div>
             </div>
           `;
         }).join("");
@@ -1019,11 +1019,15 @@
             }
             .card-meta {
               position: absolute;
-              bottom: 5.5mm;
-              left: 11mm;
+              top: 82.5%;
+              left: 83%;
+              width: 10%;
+              text-align: center;
               font-size: 7.5pt;
-              font-weight: 700;
-              color: #555;
+              font-weight: 800;
+              color: #2a1815;
+              letter-spacing: 0.4px;
+              direction: ltr;
             }
             @media print {
               html, body {
