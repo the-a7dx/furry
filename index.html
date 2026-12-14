@@ -328,6 +328,14 @@
       <input type="tel" id="custPhone" placeholder="رقم الهاتف (مثال: 9XXXXXXX)" oninput="checkCustomerHistory(this.value)" />
       <div id="phoneAlert" class="phone-alert"></div>
       <input type="text" id="custLocation" placeholder="الولاية / المنطقة / العنوان" />
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+        <span style="font-size:12px; color:var(--text-muted); font-weight:700; white-space:nowrap;">🚚 نوع التوصيل (اختياري):</span>
+        <select id="deliveryType" style="margin-bottom:0; padding:9px 10px; font-size:13px;">
+          <option value="">غير محدد (اختياري)</option>
+          <option value="توصيل للمنزل">🏠 توصيل للمنزل</option>
+          <option value="توصيل للمكتب">🏢 توصيل للمكتب</option>
+        </select>
+      </div>
     </div>
 
     <div class="glass-card">
@@ -490,7 +498,7 @@
 
     // حفظ تلقائي لكل حرف يُكتب في النموذج حتى لا يضيع أبداً عند التنقل أو إغلاق التطبيق
     function setupAutoDraft() {
-      const fields = ["rawWhatsapp", "custPhone", "custLocation", "totalPrice", "paymentStatus", "orderNotes", "giftText"];
+      const fields = ["rawWhatsapp", "custPhone", "custLocation", "deliveryType", "totalPrice", "paymentStatus", "orderNotes", "giftText"];
       fields.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener("input", saveDraft);
@@ -503,6 +511,7 @@
         rawWhatsapp: document.getElementById("rawWhatsapp").value,
         custPhone: document.getElementById("custPhone").value,
         custLocation: document.getElementById("custLocation").value,
+        deliveryType: document.getElementById("deliveryType").value,
         totalPrice: document.getElementById("totalPrice").value,
         paymentStatus: document.getElementById("paymentStatus").value,
         orderNotes: document.getElementById("orderNotes").value,
@@ -526,6 +535,7 @@
           checkCustomerHistory(d.custPhone);
         }
         if (d.custLocation) document.getElementById("custLocation").value = d.custLocation;
+        if (d.deliveryType) document.getElementById("deliveryType").value = d.deliveryType;
         if (d.totalPrice) document.getElementById("totalPrice").value = d.totalPrice;
         if (d.paymentStatus) document.getElementById("paymentStatus").value = d.paymentStatus;
         if (d.orderNotes) document.getElementById("orderNotes").value = d.orderNotes;
@@ -677,7 +687,9 @@
 
     async function submitOrder() {
       const phone = document.getElementById("custPhone").value.trim();
-      const location = document.getElementById("custLocation").value.trim();
+      const rawLoc = document.getElementById("custLocation").value.trim();
+      const delivType = document.getElementById("deliveryType").value.trim();
+      const location = delivType ? (rawLoc ? `${rawLoc} (${delivType})` : delivType) : rawLoc;
 
       if (!phone) {
         showToast("يرجى إدخال رقم هاتف العميل");
@@ -747,6 +759,7 @@
       document.getElementById("rawWhatsapp").value = "";
       document.getElementById("custPhone").value = "";
       document.getElementById("custLocation").value = "";
+      document.getElementById("deliveryType").value = "";
       document.getElementById("totalPrice").value = "";
       document.getElementById("orderNotes").value = "";
       document.getElementById("giftText").value = "";
