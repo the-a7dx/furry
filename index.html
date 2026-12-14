@@ -817,21 +817,19 @@
       const customNote = isGift ? document.getElementById("giftText").value.trim() : "";
       const clean = formatWaPhone(phone);
       const text = encodeURIComponent(buildGiftMessage(customNote));
-      window.open(`https://wa.me/${clean}?text=${text}`, "_blank");
+      window.location.href = `https://wa.me/${clean}?text=${text}`;
     }
 
     function sendGiftWhatsappDirect(phone, customNote) {
       const clean = formatWaPhone(phone);
       const text = encodeURIComponent(buildGiftMessage(customNote));
-      window.open(`https://wa.me/${clean}?text=${text}`, "_blank");
+      window.location.href = `https://wa.me/${clean}?text=${text}`;
     }
 
     function openWhatsapp(phone, name, status) {
       const clean = formatWaPhone(phone);
       const text = encodeURIComponent(`مرحباً أخي ${name}، معك براند *فروهة | FURRY*.\nحالة طلبك الحالية: *${status}*.\nشكراً لثقتك بنا 🤍`);
-      window.open(`https://wa.me/${clean}?text=${text}`, "_blank");
-    }، معك براند *فروهة | FURRY*.\nحالة طلبك الحالية: *${status}*.\nشكراً لثقتك بنا 🤍`);
-      window.open(`https://wa.me/${clean}?text=${text}`, "_blank");
+      window.location.href = `https://wa.me/${clean}?text=${text}`;
     }
 
     function copyText(txt) {
