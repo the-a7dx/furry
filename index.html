@@ -325,7 +325,6 @@
       </div>
 
       <div class="section-title">👤 بيانات العميل</div>
-      <input type="text" id="custName" placeholder="اسم العميل المستلم" />
       <input type="tel" id="custPhone" placeholder="رقم الهاتف (مثال: 9XXXXXXX)" oninput="checkCustomerHistory(this.value)" />
       <div id="phoneAlert" class="phone-alert"></div>
       <input type="text" id="custLocation" placeholder="الولاية / المنطقة / العنوان" />
@@ -379,7 +378,11 @@
 
   <!-- 2. شاشة متابعة الطلبات -->
   <section id="view-orders" class="view">
-    <input type="search" id="searchInput" placeholder="🔍 ابحث بالاسم، رقم الهاتف، أو رقم الطلب..." oninput="renderOrders()" />
+    <input type="search" id="searchInput" placeholder="🔍 ابحث برقم الهاتف أو رقم الطلب..." oninput="renderOrders()" />
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:10px;">
+      <button type="button" class="smart-btn" style="padding:10px; border-radius:12px; font-size:12px;" onclick="copyRemainingOrders()">📋 نسخ الطلبات المتبقية</button>
+      <button type="button" class="smart-btn" style="padding:10px; border-radius:12px; font-size:12px; background:#2a1815;" onclick="printGiftCardsA4()">🖨️ طباعة بطاقات الإهداء (A4)</button>
+    </div>
     
     <div class="filter-tabs">
       <div class="filter-tab active" onclick="setFilter('الكل', this)">الكل</div>
@@ -397,7 +400,11 @@
     <div class="glass-card">
       <div class="section-title">📊 ملخص الفروات المطلوب تجهيزها حالياً</div>
       <p style="font-size:11px; color:var(--text-muted); margin-top:-6px;">يجمع تلقائياً كل القطع الموجودة في قائمة (قيد التجهيز):</p>
-      <div id="productionSummary" style="font-size:13px; line-height:1.8;"></div>
+      <div id="productionSummary" style="font-size:13px; line-height:1.8; margin-bottom:12px;"></div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+        <button type="button" class="smart-btn" style="padding:10px; border-radius:12px; font-size:12px;" onclick="copyRemainingOrders()">📋 نسخ المتبقي مرتب</button>
+        <button type="button" class="smart-btn" style="padding:10px; border-radius:12px; font-size:12px; background:#2a1815;" onclick="printGiftCardsA4()">🖨️ طباعة الكروت (A4)</button>
+      </div>
     </div>
 
     <div class="glass-card">
@@ -483,7 +490,7 @@
 
     // حفظ تلقائي لكل حرف يُكتب في النموذج حتى لا يضيع أبداً عند التنقل أو إغلاق التطبيق
     function setupAutoDraft() {
-      const fields = ["rawWhatsapp", "custName", "custPhone", "custLocation", "totalPrice", "paymentStatus", "orderNotes", "giftText"];
+      const fields = ["rawWhatsapp", "custPhone", "custLocation", "totalPrice", "paymentStatus", "orderNotes", "giftText"];
       fields.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener("input", saveDraft);
@@ -494,7 +501,6 @@
     function saveDraft() {
       const draft = {
         rawWhatsapp: document.getElementById("rawWhatsapp").value,
-        custName: document.getElementById("custName").value,
         custPhone: document.getElementById("custPhone").value,
         custLocation: document.getElementById("custLocation").value,
         totalPrice: document.getElementById("totalPrice").value,
@@ -515,7 +521,6 @@
         if (!raw) return;
         const d = JSON.parse(raw);
         if (d.rawWhatsapp) document.getElementById("rawWhatsapp").value = d.rawWhatsapp;
-        if (d.custName) document.getElementById("custName").value = d.custName;
         if (d.custPhone) {
           document.getElementById("custPhone").value = d.custPhone;
           checkCustomerHistory(d.custPhone);
@@ -615,30 +620,34 @@
       }
 
       const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
-      if (lines.length > 0 && !document.getElementById("custName").value) {
-        document.getElementById("custName").value = lines[0].replace(/الاسم\s*[:：-]\s*/g, "");
-      }
-      if (lines.length > 1 && !document.getElementById("custLocation").value) {
-        const locLine = lines.find(l => !l.includes(phoneMatch ? phoneMatch[0] : "___") && l !== lines[0]);
+      if (lines.length > 0 && !document.getElementById("custLocation").value) {
+        const locLine = lines.find(l => !l.includes(phoneMatch ? phoneMatch[0] : "___"));
         if (locLine) document.getElementById("custLocation").value = locLine.replace(/(العنوان|الولاية|المنطقة)\s*[:：-]\s*/g, "");
       }
       saveDraft();
-      showToast("تم استخراج البيانات");
+      showToast("تم استخراج الرقم والعنوان");
+    }
+
+    function normalizeDigits(str) {
+      // تحويل الأرقام العربية إلى إنجليزية وإزالة أي مسافات أو رموز
+      const arabicNums = "٠١٢٣٤٥٦٧٨٩";
+      let s = String(str || "").replace(/[٠-٩]/g, d => arabicNums.indexOf(d));
+      return s.replace(/\D/g, "");
     }
 
     function checkCustomerHistory(val) {
-      const clean = val.replace(/\D/g, "").slice(-8);
+      const clean = normalizeDigits(val).slice(-8);
       const alertBox = document.getElementById("phoneAlert");
       if (clean.length < 7) { alertBox.className = "phone-alert"; return; }
 
-      const bad = blacklist.find(b => b.phone.includes(clean));
+      const bad = blacklist.find(b => normalizeDigits(b.phone).includes(clean));
       if (bad) {
         alertBox.className = "phone-alert alert-danger";
         alertBox.innerHTML = `⚠️ تحذير شديد: هذا الرقم مسجل في قائمة الحظر! (${bad.reason}) — يُنصح بطلب الدفع المسبق.`;
         return;
       }
 
-      const prevOrders = allOrders.filter(o => o.phone.includes(clean));
+      const prevOrders = allOrders.filter(o => normalizeDigits(o.phone).includes(clean));
       const returns = prevOrders.filter(o => o.status === "مرتجع");
       if (returns.length > 0) {
         alertBox.className = "phone-alert alert-danger";
@@ -657,7 +666,6 @@
       return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
-    // إرسال سريع ومتوافق 100% مع iOS Safari بدون حظر CORS
     function sendToGoogleSheet(payload) {
       return fetch(SCRIPT_URL, {
         method: "POST",
@@ -668,12 +676,12 @@
     }
 
     async function submitOrder() {
-      const name = document.getElementById("custName").value.trim();
       const phone = document.getElementById("custPhone").value.trim();
       const location = document.getElementById("custLocation").value.trim();
 
-      if (!name || !phone) {
-        showToast("يرجى إدخال اسم العميل ورقم الهاتف");
+      if (!phone) {
+        showToast("يرجى إدخال رقم هاتف العميل");
+        document.getElementById("custPhone").focus();
         return;
       }
 
@@ -689,12 +697,11 @@
       const paymentStatus = document.getElementById("paymentStatus").value;
       const notes = document.getElementById("orderNotes").value.trim();
 
-      // 1. الحفظ الفوري (Optimistic UI) في التطبيق والذاكرة المحلية خلال جزء من الثانية!
       const tempId = "FR-" + (1001 + allOrders.length);
       const newOrderObj = {
         id: tempId,
         date: getLocalTimestamp(),
-        name: name,
+        name: "عميل فروهة",
         phone: phone,
         location: location,
         items: itemsSummary,
@@ -715,10 +722,9 @@
       resetForm();
       showToast("⚡ تم حفظ الطلب فوراً!");
 
-      // 2. الإرسال في الخلفية إلى Google Sheets دون تجميد الشاشة
       const payload = {
         action: "addOrder",
-        customerName: name,
+        customerName: "عميل فروهة",
         phone: phone,
         location: location,
         itemsSummary: itemsSummary,
@@ -731,7 +737,6 @@
 
       try {
         await sendToGoogleSheet(payload);
-        // تحديث رقم الطلب الرسمي من الشيت بصمت بعد ثانيتين
         setTimeout(() => loadData(true), 2000);
       } catch (e) {
         console.error("Background sync error:", e);
@@ -740,7 +745,6 @@
 
     function resetForm() {
       document.getElementById("rawWhatsapp").value = "";
-      document.getElementById("custName").value = "";
       document.getElementById("custPhone").value = "";
       document.getElementById("custLocation").value = "";
       document.getElementById("totalPrice").value = "";
@@ -803,13 +807,21 @@
     }
 
     function renderOrders() {
-      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const rawQuery = document.getElementById("searchInput").value.trim().toLowerCase();
+      const digitQuery = normalizeDigits(rawQuery);
       const container = document.getElementById("ordersContainer");
 
       const filtered = allOrders.filter(o => {
         const matchStatus = currentFilter === "الكل" || o.status === currentFilter;
-        const matchQuery = !q || o.name.toLowerCase().includes(q) || o.phone.includes(q) || o.id.toLowerCase().includes(q);
-        return matchStatus && matchQuery;
+        if (!rawQuery) return matchStatus;
+
+        const phoneDigits = normalizeDigits(o.phone);
+        const matchPhone = digitQuery.length > 0 && phoneDigits.includes(digitQuery);
+        const matchId = String(o.id || "").toLowerCase().includes(rawQuery);
+        const matchLoc = String(o.location || "").toLowerCase().includes(rawQuery);
+        const matchItems = String(o.items || "").toLowerCase().includes(rawQuery);
+
+        return matchStatus && (matchPhone || matchId || matchLoc || matchItems);
       });
 
       if (filtered.length === 0) {
@@ -823,6 +835,7 @@
                            o.status === "تم الإرسال" ? "st-sent" : "st-return";
 
         const hasGift = o.gift && o.gift !== "بدون إهداء";
+        const safeGift = String(o.gift || "").replace(/'/g, "\'");
 
         return `
           <div class="order-card">
@@ -830,7 +843,7 @@
               <span class="order-id">${o.id} • ${o.date}</span>
               <span class="badge ${badgeClass}">${o.status}</span>
             </div>
-            <div style="font-weight:800; font-size:15px;">${o.name} — <a href="tel:${o.phone}" style="color:var(--burgundy); text-decoration:none;">${o.phone}</a></div>
+            <div style="font-weight:800; font-size:16px;">📱 <a href="tel:${o.phone}" style="color:var(--burgundy); text-decoration:none;">${o.phone}</a></div>
             <div style="font-size:12px; color:var(--text-muted);">📍 ${o.location || "غير محدد"} | 💰 ${o.price} ر.ع (${o.payment})</div>
             
             <div class="order-items-box">🧥 ${o.items}</div>
@@ -839,8 +852,8 @@
               <div class="gift-box">
                 <span>🎁 <b>عبارة الكرت:</b> "${o.gift}"</span>
                 <div style="display:flex; gap:4px; flex-shrink:0;">
-                  <button class="copy-mini" style="background:#1e8e3e;" onclick="sendGiftWhatsappDirect('${o.phone}', '${o.gift.replace(/'/g, "\'")}')">واتساب</button>
-                  <button class="copy-mini" onclick="copyText('${o.gift.replace(/'/g, "\'")}')">نسخ</button>
+                  <button class="copy-mini" style="background:#1e8e3e;" onclick="sendGiftWhatsappDirect('${o.phone}', '${safeGift}')">واتساب</button>
+                  <button class="copy-mini" onclick="copyText('${safeGift}')">نسخ</button>
                 </div>
               </div>
             ` : ""}
@@ -850,8 +863,8 @@
             <div class="order-actions">
               <button class="act-btn" onclick="changeOrderStatus('${o.id}', 'جاهز للإرسال')">🔵 جاهز</button>
               <button class="act-btn" onclick="changeOrderStatus('${o.id}', 'تم الإرسال')">🟢 أُرسل</button>
-              <button class="act-btn" onclick="shareDelivery('${o.name}', '${o.phone}', '${o.location}', '${o.price}', '${o.payment}')">🚚 للمندوب</button>
-              <button class="act-btn" onclick="openWhatsapp('${o.phone}', '${o.name}', '${o.status}')">💬 واتساب</button>
+              <button class="act-btn" onclick="shareDelivery('${o.id}', '${o.phone}', '${o.location}', '${o.price}', '${o.payment}')">🚚 للمندوب</button>
+              <button class="act-btn" onclick="openWhatsapp('${o.phone}', '${o.id}', '${o.status}')">💬 واتساب</button>
               <button class="act-btn" onclick="changeOrderStatus('${o.id}', 'قيد التجهيز')">🟡 تجهيز</button>
               <button class="act-btn" style="color:var(--danger);" onclick="markAsReturn('${o.id}')">🔴 مرتجع</button>
             </div>
@@ -860,8 +873,229 @@
       }).join("");
     }
 
+    // زر نسخ الطلبات المتبقية (قيد التجهيز + جاهز للإرسال) بشكل مرتب ومنظم
+    function copyRemainingOrders() {
+      const remaining = allOrders.filter(o => o.status === "قيد التجهيز" || o.status === "جاهز للإرسال");
+      if (remaining.length === 0) {
+        showToast("✅ لا توجد طلبات متبقية حالياً!");
+        return;
+      }
+
+      const totalPieces = remaining.reduce((s, o) => s + Number(o.qty || 0), 0);
+      let lines = [
+        `📋 *قائمة الطلبات المتبقية — براند فروهة | FURRY*`,
+        `📅 التاريخ: ${getLocalTimestamp()}`,
+        `📦 إجمالي الطلبات: ${remaining.length} طلب (${totalPieces} فروة)`,
+        `━━━━━━━━━━━━━━━━━━━━`
+      ];
+
+      remaining.forEach((o, idx) => {
+        const statusIcon = o.status === "قيد التجهيز" ? "🟡 قيد التجهيز" : "🔵 جاهز للإرسال";
+        const giftPart = (o.gift && o.gift !== "بدون إهداء") ? `\n   🎁 كرت إهداء: "${o.gift}"` : "";
+        lines.push(
+          `${idx + 1}. *[${o.id}]* (${statusIcon})\n` +
+          `   📱 الرقم: ${o.phone} | 📍 ${o.location || "غير محدد"}\n` +
+          `   🧥 الطلب: ${o.items}${giftPart}`
+        );
+      });
+
+      copyText(lines.join("\n\n"));
+      showToast(`📋 تم نسخ ${remaining.length} طلب متبقي بنجاح!`);
+    }
+
+    // طباعة صفحة A4 تحتوي على جدول/شبكة بطاقات إهداء بحجم بطاقة البنك (85.6mm × 54mm) للقص واللصق
+    function printGiftCardsA4() {
+      const remaining = allOrders.filter(o => o.status === "قيد التجهيز" || o.status === "جاهز للإرسال");
+      const targetOrders = remaining.length > 0 ? remaining : allOrders;
+
+      if (targetOrders.length === 0) {
+        showToast("لا توجد طلبات لطباعة بطاقاتها");
+        return;
+      }
+
+      const cardsHtml = targetOrders.map(o => {
+        const hasGift = o.gift && o.gift !== "بدون إهداء" && o.gift !== "إهداء بدون عبارة";
+        const cardText = hasGift
+          ? o.gift
+          : "هدية خاصة اختيرت لك بعناية من دار فروهة… لأن الفخامة تكمن في التفاصيل ✨";
+
+        return `
+          <div class="bank-card">
+            <div class="sadu-strip"></div>
+            <div class="card-body">
+              <div class="card-header">
+                <span class="brand-ar">فروهة</span>
+                <span class="brand-en">FURRY</span>
+              </div>
+              <div class="divider"><span>❖</span></div>
+              <div class="card-message">${cardText}</div>
+              <div class="card-footer">
+                <span>${o.id}</span>
+                <span>${o.phone}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const printWin = window.open("", "_blank");
+      if (!printWin) {
+        showToast("⚠️ يرجى السماح بالنوافذ المنبثقة للطباعة");
+        return;
+      }
+
+      printWin.document.write(`
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+          <meta charset="UTF-8" />
+          <title>طباعة بطاقات الإهداء A4 - فروهة | FURRY</title>
+          <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Amiri:wght@700&display=swap" rel="stylesheet">
+          <style>
+            @page {
+              size: A4 portrait;
+              margin: 10mm;
+            }
+            * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+            body {
+              margin: 0;
+              padding: 0;
+              background: #fff;
+              color: #2a1815;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .no-print {
+              text-align: center;
+              padding: 12px;
+              background: #f5efe9;
+              border-bottom: 1px solid #d5c7ba;
+              margin-bottom: 10px;
+            }
+            .print-btn {
+              background: #591111;
+              color: #fff;
+              border: none;
+              padding: 10px 24px;
+              border-radius: 10px;
+              font-size: 14px;
+              font-weight: 800;
+              cursor: pointer;
+            }
+            /* شبكة A4 تستوعب بطاقتين عرضياً × 5 طولياً (10 بطاقات في الصفحة) بمقاس بطاقة البنك القياسي 85.6mm × 54mm */
+            .a4-grid {
+              display: grid;
+              grid-template-columns: repeat(2, 85.6mm);
+              gap: 4mm;
+              justify-content: center;
+            }
+            .bank-card {
+              width: 85.6mm;
+              height: 54mm;
+              border: 1px dashed #8c7b70;
+              background: #f7f2ec;
+              display: flex;
+              position: relative;
+              overflow: hidden;
+              page-break-inside: avoid;
+              break-inside: avoid;
+            }
+            .sadu-strip {
+              width: 6mm;
+              height: 100%;
+              background: repeating-linear-gradient(
+                45deg,
+                #591111,
+                #591111 4px,
+                #f5efe9 4px,
+                #f5efe9 8px,
+                #2a1815 8px,
+                #2a1815 12px
+              );
+              border-left: 1.5px solid #591111;
+              flex-shrink: 0;
+            }
+            .card-body {
+              flex: 1;
+              padding: 3.5mm 4.5mm;
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              text-align: center;
+            }
+            .card-header {
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              line-height: 1.1;
+            }
+            .brand-ar {
+              font-family: 'Amiri', serif;
+              font-size: 16pt;
+              font-weight: 700;
+              color: #591111;
+            }
+            .brand-en {
+              font-size: 6.5pt;
+              letter-spacing: 3px;
+              color: #591111;
+              font-weight: 700;
+            }
+            .divider {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              color: #591111;
+              font-size: 8pt;
+              margin: 1mm 0;
+            }
+            .divider::before, .divider::after {
+              content: "";
+              flex: 1;
+              height: 0.7pt;
+              background: #591111;
+              margin: 0 3mm;
+            }
+            .card-message {
+              font-size: 9.5pt;
+              font-weight: 700;
+              color: #2a1815;
+              line-height: 1.45;
+              display: -webkit-box;
+              -webkit-line-clamp: 3;
+              -webkit-box-orient: vertical;
+              overflow: hidden;
+              padding: 0 1mm;
+            }
+            .card-footer {
+              display: flex;
+              justify-content: space-between;
+              font-size: 6.5pt;
+              color: #7c6b62;
+              border-top: 0.5pt solid rgba(89, 17, 17, 0.2);
+              padding-top: 1mm;
+            }
+            @media print {
+              .no-print { display: none !important; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="no-print">
+            <button class="print-btn" onclick="window.print()">🖨️ طباعة الصفحة الآن (A4 - مقاس بطاقة البنك 8.5 × 5.4 سم)</button>
+            <p style="font-size:12px; color:#591111; margin:6px 0 0 0;">قصّ على الخطوط المتقطعة وألصق البطاقة مباشرة على الطلب</p>
+          </div>
+          <div class="a4-grid">${cardsHtml}</div>
+          <script>
+            window.onload = function() { setTimeout(function() { window.print(); }, 400); };
+          <\/script>
+        </body>
+        </html>
+      `);
+      printWin.document.close();
+    }
+
     async function changeOrderStatus(orderId, newStatus, addToBlacklist = false) {
-      // تحديث فوري على الشاشة والذاكرة المحلية
       const target = allOrders.find(o => o.id === orderId);
       if (target) {
         target.status = newStatus;
@@ -869,7 +1103,7 @@
         if (addToBlacklist) {
           blacklist.unshift({
             phone: target.phone,
-            name: target.name,
+            name: "محظور",
             reason: "رفض استلام / احتيال",
             date: getLocalTimestamp()
           });
@@ -881,7 +1115,6 @@
       }
       showToast(`⚡ تم التحويل إلى: ${newStatus}`);
 
-      // تحديث Google Sheets في الخلفية
       try {
         await sendToGoogleSheet({ action: "updateStatus", orderId, newStatus, addToBlacklist });
       } catch (e) {
@@ -900,7 +1133,7 @@
       if (prepOrders.length === 0) {
         summaryBox.innerHTML = "✅ جميع الطلبات الحالية مجهّزة!";
       } else {
-        summaryBox.innerHTML = prepOrders.map(o => `• <b>${o.id}</b>: ${o.items}`).join("<br>");
+        summaryBox.innerHTML = prepOrders.map(o => `• <b>${o.id}</b> (${o.phone}): ${o.items}`).join("<br>");
       }
 
       const blBox = document.getElementById("blacklistContainer");
@@ -909,7 +1142,7 @@
       } else {
         blBox.innerHTML = blacklist.map(b => `
           <div style="padding:8px 0; border-bottom:1px solid var(--card-border);">
-            <b style="color:var(--danger);">${b.phone}</b> (${b.name}) — ${b.reason}
+            <b style="color:var(--danger);">${b.phone}</b> — ${b.reason}
           </div>
         `).join("");
       }
@@ -942,14 +1175,14 @@
       }
     }
 
-    function shareDelivery(name, phone, loc, price, pay) {
-      const msg = `📦 *طلب توصيل - براند فروهة (FURRY)*\n👤 المستلم: ${name}\n📱 الهاتف: ${phone}\n📍 العنوان: ${loc}\n💰 المطلوب تحصيله: ${pay.includes("مدفوع بالكامل") ? "0 (مدفوع مسبقاً)" : price + " ر.ع"}`;
+    function shareDelivery(orderId, phone, loc, price, pay) {
+      const msg = `📦 *طلب توصيل - براند فروهة (FURRY)*\n🔢 رقم الطلب: ${orderId}\n📱 الهاتف: ${phone}\n📍 العنوان: ${loc}\n💰 المطلوب تحصيله: ${pay.includes("مدفوع بالكامل") ? "0 (مدفوع مسبقاً)" : price + " ر.ع"}`;
       copyText(msg);
       showToast("تم نسخ بوليصة المندوب!");
     }
 
     function formatWaPhone(phone) {
-      let clean = String(phone || "").replace(/\D/g, "");
+      let clean = normalizeDigits(phone);
       if (clean.startsWith("00")) clean = clean.slice(2);
       if (clean.length === 8) clean = "968" + clean;
       else if (clean.length === 10 && clean.startsWith("05")) clean = "971" + clean.slice(1);
@@ -983,9 +1216,9 @@
       window.location.href = `https://wa.me/${clean}?text=${text}`;
     }
 
-    function openWhatsapp(phone, name, status) {
+    function openWhatsapp(phone, orderId, status) {
       const clean = formatWaPhone(phone);
-      const text = encodeURIComponent(`مرحباً أخي ${name}، معك براند *فروهة | FURRY*.\nحالة طلبك الحالية: *${status}*.\nشكراً لثقتك بنا 🤍`);
+      const text = encodeURIComponent(`مرحباً، معك براند *فروهة | FURRY*.\nحالة طلبك (${orderId}) الحالية: *${status}*.\nشكراً لثقتك بنا 🤍`);
       window.location.href = `https://wa.me/${clean}?text=${text}`;
     }
 
