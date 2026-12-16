@@ -374,8 +374,11 @@
     <div class="glass-card">
       <div class="section-title">⚡ لصق ذكي من الواتساب</div>
       <div class="smart-paste-box">
-        <textarea id="rawWhatsapp" rows="2" placeholder="الصق رسالة العميل هنا لاستخراج الاسم والرقم تلقائياً..."></textarea>
-        <button class="smart-btn" onclick="parseWhatsapp()">استخراج البيانات</button>
+        <textarea id="rawWhatsapp" rows="3" placeholder="الصق رسالة العميل هنا لاستخراج البيانات (الرقم، العنوان، نوع الفروة، اللون، المقاس، الإهداء...) تلقائياً..."></textarea>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;">
+          <button type="button" class="smart-btn" onclick="parseWhatsapp()">استخراج البيانات</button>
+          <button type="button" class="smart-btn" style="background:#1e8e3e;" onclick="sendRequiredDataPrompt()">📤 إرسال نموذج البيانات للعميل</button>
+        </div>
       </div>
 
       <div class="section-title">👤 بيانات العميل</div>
@@ -395,6 +398,11 @@
     <div class="glass-card">
       <div class="section-title">🧥 اختيار الفروة والمقاس</div>
       
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+        <span style="font-size:12px; color:var(--text-muted); font-weight:700; white-space:nowrap;">✨ نوع الفروة:</span>
+        <input type="text" id="furType" placeholder="اكتب نوع الفروة يدوياً (مثال: فروة كلاسيك / فروة مخمل...)" style="margin-bottom:0; padding:9px 10px; font-size:13px; font-weight:700;" />
+      </div>
+
       <label style="font-size:12px; color:var(--text-muted); font-weight:700; display:block; margin-bottom:6px;">1. اختر المقاس:</label>
       <div class="sizes-grid" id="sizesContainer"></div>
 
@@ -654,7 +662,7 @@
 
     // حفظ تلقائي لكل حرف يُكتب في النموذج حتى لا يضيع أبداً عند التنقل أو إغلاق التطبيق
     function setupAutoDraft() {
-      const fields = ["rawWhatsapp", "custPhone", "custLocation", "deliveryType", "totalPrice", "paymentStatus", "orderNotes", "giftText"];
+      const fields = ["rawWhatsapp", "custPhone", "custLocation", "deliveryType", "furType", "totalPrice", "paymentStatus", "orderNotes", "giftText"];
       fields.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener("input", saveDraft);
@@ -668,6 +676,7 @@
         custPhone: document.getElementById("custPhone").value,
         custLocation: document.getElementById("custLocation").value,
         deliveryType: document.getElementById("deliveryType").value,
+        furType: document.getElementById("furType").value,
         totalPrice: document.getElementById("totalPrice").value,
         paymentStatus: document.getElementById("paymentStatus").value,
         orderNotes: document.getElementById("orderNotes").value,
@@ -692,6 +701,7 @@
         }
         if (d.custLocation) document.getElementById("custLocation").value = d.custLocation;
         if (d.deliveryType) document.getElementById("deliveryType").value = d.deliveryType;
+        if (d.furType) document.getElementById("furType").value = d.furType;
         if (d.totalPrice) document.getElementById("totalPrice").value = d.totalPrice;
         if (d.paymentStatus) document.getElementById("paymentStatus").value = d.paymentStatus;
         if (d.orderNotes) document.getElementById("orderNotes").value = d.orderNotes;
@@ -737,8 +747,14 @@
       document.getElementById("itemQty").innerText = currentQty;
     }
 
+    function getSelectedFurType() {
+      const el = document.getElementById("furType");
+      return (el && el.value) ? el.value.trim() : "";
+    }
+
     function addItemToOrder() {
-      cart.push({ color: selectedColor, size: selectedSize, qty: currentQty });
+      const fType = getSelectedFurType();
+      cart.push({ furType: fType, color: selectedColor, size: selectedSize, qty: currentQty });
       currentQty = 1;
       document.getElementById("itemQty").innerText = "1";
       renderCart();
@@ -755,12 +771,15 @@
     function renderCart() {
       const list = document.getElementById("cartList");
       if (cart.length === 0) { list.innerHTML = ""; return; }
-      list.innerHTML = cart.map((item, idx) => `
+      list.innerHTML = cart.map((item, idx) => {
+        const ftLabel = item.furType ? `<b>${item.furType}</b> — ` : "";
+        return `
         <div class="cart-pill">
-          <span>🧥 <b>${item.color}</b> | مقاس <b>${item.size}</b> × ${item.qty}</span>
+          <span>🧥 ${ftLabel}<b>${item.color}</b> | مقاس <b>${item.size}</b> × ${item.qty}</span>
           <span style="color:var(--danger); cursor:pointer; font-weight:800; padding:0 6px;" onclick="removeCartItem(${idx})">✕</span>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function toggleGift() {
@@ -774,24 +793,127 @@
       saveDraft();
     }
 
+    function sendRequiredDataPrompt() {
+      const rawPhone = document.getElementById("custPhone").value.trim() || document.getElementById("rawWhatsapp").value.trim();
+      const phoneMatch = rawPhone.match(/(?:\+?968|\+?971|00968|00971)?\s*[795]\d{7,8}/);
+      const cleanWa = phoneMatch ? formatWaPhone(phoneMatch[0]) : "";
+
+      const templateMsg = `مرحباً بك في *FURRY | فروهة* 🤍\nلتأكيد طلبك بكل دقة، يرجى نسخ الرسالة التالية وتعبئة بياناتك:\n\n• رقم الهاتف: \n• الولاية / العنوان: \n• نوع التوصيل (منزل / مكتب): \n• نوع الفروة: \n• اللون (الخارجي والبطانة): \n• المقاس (S / M / L / XL / XXL / XXXL): \n• العدد: \n• عبارة الإهداء (إن وجدت): \n• ملاحظات: `;
+
+      if (cleanWa) {
+        window.location.href = `https://wa.me/${cleanWa}?text=${encodeURIComponent(templateMsg)}`;
+      } else {
+        copyText(templateMsg);
+        showToast("تم نسخ نموذج البيانات المطلوبة للعميل 📋");
+      }
+    }
+
     function parseWhatsapp() {
       const text = document.getElementById("rawWhatsapp").value.trim();
       if (!text) return;
 
-      const phoneMatch = text.match(/(?:\+?968|\+?971|00968|00971)?\s*[795]\d{7,8}/);
+      let extractedCount = 0;
+
+      // 1. استخراج رقم الهاتف
+      const phoneMatch = text.match(/(?:\+?968|\+?971|00968|00971)?\s*[795٠-٩][\d٠-٩\s-]{6,11}/);
       if (phoneMatch) {
-        const cleanPhone = phoneMatch[0].replace(/\s+/g, "");
-        document.getElementById("custPhone").value = cleanPhone;
-        checkCustomerHistory(cleanPhone);
+        const digitsOnly = normalizeDigits(phoneMatch[0]);
+        if (digitsOnly.length >= 7) {
+          document.getElementById("custPhone").value = digitsOnly;
+          checkCustomerHistory(digitsOnly);
+          extractedCount++;
+        }
       }
 
-      const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
-      if (lines.length > 0 && !document.getElementById("custLocation").value) {
-        const locLine = lines.find(l => !l.includes(phoneMatch ? phoneMatch[0] : "___"));
-        if (locLine) document.getElementById("custLocation").value = locLine.replace(/(العنوان|الولاية|المنطقة)\s*[:：-]\s*/g, "");
+      // 2. استخراج نوع الفروة كتابةً
+      const ftLineMatch = text.match(/(?:نوع الفروة|نوع)\s*[:：-]\s*([^\n•]+)/);
+      if (ftLineMatch && ftLineMatch[1].trim()) {
+        document.getElementById("furType").value = ftLineMatch[1].trim();
+        extractedCount++;
+      } else {
+        const furTypesList = ["فروة كلاسيك", "فروة ملكي", "فروة مخمل", "فروة جوخ", "فروة ولادي", "كلاسيك", "ملكي", "مخمل", "جوخ", "ولادي"];
+        for (const ft of furTypesList) {
+          if (text.includes(ft)) {
+            const normalizedType = ft.startsWith("فروة") ? ft : ("فروة " + ft);
+            document.getElementById("furType").value = normalizedType;
+            extractedCount++;
+            break;
+          }
+        }
       }
+
+      // 3. استخراج اللون المطابق لقائمة الألوان المعتمدة
+      const matchedColorObj = COLORS.find(c => text.includes(c.name));
+      if (matchedColorObj) {
+        selectedColor = matchedColorObj.name;
+        extractedCount++;
+      }
+
+      // 4. استخراج المقاس (XXXL أولاً ثم الأصغر لتفادي تطابق L مع XL)
+      const sortedSizes = [...SIZES].sort((a, b) => b.length - a.length);
+      const sizeRegex = new RegExp(`(?:^|[^A-Za-z])(${sortedSizes.join("|")})(?:$|[^A-Za-z])`, "i");
+      const sizeMatch = text.match(sizeRegex);
+      if (sizeMatch) {
+        selectedSize = sizeMatch[1].toUpperCase();
+        extractedCount++;
+      }
+
+      // 5. استخراج العدد
+      const qtyMatch = text.match(/(?:العدد|الكمية|عدد)\s*[:：-]?\s*([\d٠-٩]+)/);
+      if (qtyMatch) {
+        const qNum = Math.max(1, parseInt(normalizeDigits(qtyMatch[1]), 10) || 1);
+        currentQty = qNum;
+        document.getElementById("itemQty").innerText = String(qNum);
+        extractedCount++;
+      }
+
+      // 6. استخراج العنوان ونوع التوصيل
+      if (text.includes("مكتب")) {
+        document.getElementById("deliveryType").value = "توصيل للمكتب";
+      } else if (text.includes("منزل") || text.includes("بيت")) {
+        document.getElementById("deliveryType").value = "توصيل للمنزل";
+      }
+
+      const locLineMatch = text.match(/(?:الولاية\s*\/\s*العنوان|العنوان|الولاية|المنطقة|الموقع)\s*[:：-]\s*([^\n•]+)/);
+      if (locLineMatch && locLineMatch[1].trim()) {
+        document.getElementById("custLocation").value = locLineMatch[1].trim();
+        extractedCount++;
+      } else {
+        const lines = text.split("\n").map(l => l.replace(/^[•*-]\s*/, "").trim()).filter(Boolean);
+        const rawPhoneStr = phoneMatch ? phoneMatch[0] : "";
+        const locCandidate = lines.find(l =>
+          l.length > 2 &&
+          (!rawPhoneStr || !l.includes(rawPhoneStr)) &&
+          !l.includes("مرحباً") &&
+          !l.includes("لتأكيد طلبك") &&
+          !l.includes("يرجى نسخ") &&
+          !/^(نوع الفروة|اللون|المقاس|العدد|عبارة الإهداء|ملاحظات|رقم الهاتف)\s*[:：-]?/i.test(l)
+        );
+        if (locCandidate && !document.getElementById("custLocation").value) {
+          document.getElementById("custLocation").value = locCandidate.replace(/(العنوان|الولاية|المنطقة)\s*[:：-]\s*/g, "");
+          extractedCount++;
+        }
+      }
+
+      // 7. استخراج عبارة الإهداء والملاحظات إن وُجدت
+      const giftMatch = text.match(/(?:عبارة الإهداء|الإهداء|الكرت)\s*[:：-]\s*([^\n•]+)/);
+      if (giftMatch && giftMatch[1].trim() && giftMatch[1].trim() !== "بدون إهداء") {
+        const gVal = giftMatch[1].trim();
+        document.getElementById("isGift").checked = true;
+        document.getElementById("giftText").style.display = "block";
+        document.getElementById("giftText").value = gVal;
+        extractedCount++;
+      }
+
+      const notesMatch = text.match(/(?:ملاحظات|ملاحظة)\s*[:：-]\s*([^\n•]+)/);
+      if (notesMatch && notesMatch[1].trim()) {
+        document.getElementById("orderNotes").value = notesMatch[1].trim();
+        extractedCount++;
+      }
+
+      renderSelectors();
       saveDraft();
-      showToast("تم استخراج الرقم والعنوان");
+      showToast(extractedCount > 0 ? `✅ تم استخراج (${extractedCount}) حقول بنجاح` : "تم فحص النص الملتصق");
     }
 
     function normalizeDigits(str) {
@@ -853,11 +975,15 @@
         return;
       }
 
+      const defaultFurType = getSelectedFurType();
       const orderItems = cart.length > 0
         ? [...cart]
-        : [{ color: selectedColor, size: selectedSize, qty: currentQty }];
+        : [{ furType: defaultFurType, color: selectedColor, size: selectedSize, qty: currentQty }];
 
-      const itemsSummary = orderItems.map(i => `${i.color} (${i.size}) × ${i.qty}`).join(" + ");
+      const itemsSummary = orderItems.map(i => {
+        const ft = i.furType ? `${i.furType} - ` : "";
+        return `${ft}${i.color} (${i.size}) × ${i.qty}`;
+      }).join(" + ");
       const totalQty = orderItems.reduce((acc, i) => acc + i.qty, 0);
       const isGift = document.getElementById("isGift").checked;
       const giftText = isGift ? (document.getElementById("giftText").value.trim() || "إهداء بدون عبارة") : "بدون إهداء";
@@ -916,6 +1042,7 @@
       document.getElementById("custPhone").value = "";
       document.getElementById("custLocation").value = "";
       document.getElementById("deliveryType").value = "";
+      document.getElementById("furType").value = "";
       document.getElementById("totalPrice").value = "";
       document.getElementById("orderNotes").value = "";
       document.getElementById("giftText").value = "";
