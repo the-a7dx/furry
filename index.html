@@ -270,6 +270,60 @@
       box-shadow: 0 3px 10px rgba(89, 17, 17, 0.25);
     }
 
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(26, 14, 11, 0.55);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 500;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #faf5f0;
+      border: 1.5px solid var(--burgundy);
+      border-radius: 24px;
+      padding: 18px 16px calc(18px + env(safe-area-inset-bottom)) 16px;
+      box-shadow: 0 -10px 35px rgba(0,0,0,0.28);
+      animation: fadeIn 0.2s ease;
+    }
+    .modal-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .modal-hdr h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--burgundy); }
+    .modal-close {
+      background: rgba(89, 17, 17, 0.1);
+      color: var(--burgundy);
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .edit-lbl {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--text-muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+
     .toast {
       position: fixed; top: 75px; left: 50%; transform: translateX(-50%);
       background: var(--burgundy); color: #fff; padding: 10px 20px;
@@ -429,6 +483,68 @@
     </div>
   </section>
 
+  <!-- نافذة تعديل الطلب -->
+  <div id="editModal" class="modal-backdrop" onclick="if(event.target===this) closeEditModal()">
+    <div class="modal-sheet">
+      <div class="modal-hdr">
+        <h3>✏️ تعديل الطلب (<span id="editOrderTitle"></span>)</h3>
+        <button type="button" class="modal-close" onclick="closeEditModal()">✕</button>
+      </div>
+      <input type="hidden" id="editOrderId" />
+
+      <label class="edit-lbl">📱 رقم الهاتف:</label>
+      <input type="tel" id="editPhone" placeholder="رقم الهاتف" />
+
+      <label class="edit-lbl">📍 العنوان ونوع التوصيل:</label>
+      <input type="text" id="editLocation" placeholder="الولاية / المنطقة / العنوان" />
+
+      <label class="edit-lbl">🧥 تفاصيل الفروة (اللون والمقاس):</label>
+      <input type="text" id="editItems" placeholder="مثال: بني داكن وبيج (L) × 1" />
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+        <div>
+          <label class="edit-lbl">🔢 إجمالي العدد:</label>
+          <input type="number" id="editQty" min="1" placeholder="العدد" />
+        </div>
+        <div>
+          <label class="edit-lbl">💰 قيمة الدفع (ر.ع):</label>
+          <input type="number" id="editPrice" step="any" placeholder="المبلغ" />
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+        <div>
+          <label class="edit-lbl">💳 حالة الدفع:</label>
+          <select id="editPayment">
+            <option value="دفع عند الاستلام">دفع عند الاستلام</option>
+            <option value="مدفوع بالكامل (تحويل)">مدفوع بالكامل ✅</option>
+            <option value="مدفوع عربون">مدفوع عربون 💳</option>
+          </select>
+        </div>
+        <div>
+          <label class="edit-lbl">📦 حالة الطلب:</label>
+          <select id="editStatus">
+            <option value="قيد التجهيز">قيد التجهيز</option>
+            <option value="جاهز للإرسال">جاهز للإرسال</option>
+            <option value="تم الإرسال">تم الإرسال</option>
+            <option value="مرتجع">مرتجع</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="edit-lbl">🎁 عبارة الإهداء (اكتب "بدون إهداء" إذا لا يوجد):</label>
+      <textarea id="editGift" rows="2" placeholder="عبارة الإهداء..."></textarea>
+
+      <label class="edit-lbl">📝 ملاحظات إضافية:</label>
+      <input type="text" id="editNotes" placeholder="ملاحظات..." />
+
+      <div style="display:grid; grid-template-columns: 1fr 2fr; gap:8px; margin-top:4px;">
+        <button type="button" class="act-btn" style="padding:12px; font-size:13px;" onclick="closeEditModal()">إلغاء</button>
+        <button type="button" class="submit-btn" style="padding:12px; font-size:14px;" onclick="saveEditedOrder()">💾 حفظ التعديلات</button>
+      </div>
+    </div>
+  </div>
+
   <nav class="bottom-nav">
     <div class="nav-item active" onclick="switchView('new', this)">
       <div class="ios-icon-box">
@@ -451,7 +567,7 @@
   </nav>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxRPserHyP0G2qiRxFnPNP3j4bMutOE_u4ls6ZSt1BHYpAYJ6zZNMjyfEQnjqqE0cEidg/exec";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyRS3wtlHAVVTAcxAG1pMrIQNNXfGS2CzhW5w7UL8nf6vo-gxM7eNb1d2Dl3IbOGv0fRA/exec";
 
     const SIZES = ["S", "M", "L", "XL", "XXL", "XXXL"];
     const COLORS = [
@@ -854,7 +970,10 @@
           <div class="order-card">
             <div class="order-top">
               <span class="order-id">${o.id} • ${o.date}</span>
-              <span class="badge ${badgeClass}">${o.status}</span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" class="copy-mini" style="background:rgba(89,17,17,0.12); color:var(--burgundy); border:1px solid var(--card-border);" onclick="openEditModal('${o.id}')">✏️ تعديل</button>
+                <span class="badge ${badgeClass}">${o.status}</span>
+              </div>
             </div>
             <div style="font-weight:800; font-size:16px;">📱 <a href="tel:${o.phone}" style="color:var(--burgundy); text-decoration:none;">${o.phone}</a></div>
             <div style="font-size:12px; color:var(--text-muted);">📍 ${o.location || "غير محدد"} | 💰 ${o.price} ر.ع (${o.payment})</div>
@@ -1082,6 +1201,7 @@
       }
 
       const totalPieces = prepOrders.reduce((sum, o) => sum + Number(o.qty || 0), 0);
+      const totalAmount = prepOrders.reduce((sum, o) => sum + (Number(o.price) || 0), 0);
 
       // تجميع الكميات حسب اللون والمقاس لتسهيل التجهيز السريع
       const summaryMap = {};
@@ -1102,7 +1222,10 @@
         <span class="sum-pill">${item}: <b>${count}</b></span>
       `).join("");
 
-      const rowsHtml = prepOrders.map((o, i) => `
+      const rowsHtml = prepOrders.map((o, i) => {
+        const priceVal = (o.price !== undefined && o.price !== "" && o.price !== null) ? `${o.price} ر.ع` : "0 ر.ع";
+        const payLabel = o.payment ? `<div style="font-size:7.5pt; color:#555; font-weight:600;">${o.payment}</div>` : "";
+        return `
         <tr>
           <td style="text-align:center; font-weight:800;">${i + 1}</td>
           <td style="font-weight:800; color:#591111; white-space:nowrap;">${o.id}</td>
@@ -1110,11 +1233,13 @@
           <td>${o.location || "-"}</td>
           <td style="font-weight:800;">${o.items}</td>
           <td style="text-align:center; font-weight:800;">${o.qty}</td>
+          <td style="text-align:center; font-weight:800; color:#591111; white-space:nowrap;">${priceVal}${payLabel}</td>
           <td>${(o.gift && o.gift !== "بدون إهداء") ? "🎁 " + o.gift : "-"}</td>
           <td>${o.notes || "-"}</td>
           <td style="text-align:center;">⬜</td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
 
       const printWin = window.open("", "_blank");
       if (!printWin) {
@@ -1219,7 +1344,7 @@
             </div>
             <div class="meta-box">
               التاريخ: ${getLocalTimestamp()}<br>
-              عدد الطلبات: ${prepOrders.length} | إجمالي الفروات: ${totalPieces}
+              عدد الطلبات: ${prepOrders.length} | إجمالي الفروات: ${totalPieces} | الإجمالي: ${totalAmount} ر.ع
             </div>
           </div>
           <div class="summary-box">
@@ -1234,7 +1359,8 @@
                 <th style="width:85px;">رقم الهاتف</th>
                 <th style="width:90px;">الولاية / العنوان</th>
                 <th>تفاصيل الفروة (اللون والمقاس)</th>
-                <th style="width:38px;">العدد</th>
+                <th style="width:36px;">العدد</th>
+                <th style="width:78px;">قيمة الدفع</th>
                 <th>عبارة الإهداء</th>
                 <th>ملاحظات</th>
                 <th style="width:36px;">تم</th>
@@ -1251,6 +1377,96 @@
         </html>
       `);
       printWin.document.close();
+    }
+
+
+    function openEditModal(orderId) {
+      const o = allOrders.find(item => item.id === orderId);
+      if (!o) return;
+      document.getElementById("editOrderId").value = o.id;
+      document.getElementById("editOrderTitle").innerText = o.id;
+      document.getElementById("editPhone").value = o.phone || "";
+      document.getElementById("editLocation").value = o.location || "";
+      document.getElementById("editItems").value = o.items || "";
+      document.getElementById("editQty").value = o.qty || 1;
+      document.getElementById("editPrice").value = o.price !== undefined ? o.price : 0;
+
+      const paySel = document.getElementById("editPayment");
+      if (![...paySel.options].some(opt => opt.value === o.payment) && o.payment) {
+        const opt = document.createElement("option");
+        opt.value = o.payment;
+        opt.text = o.payment;
+        paySel.add(opt);
+      }
+      paySel.value = o.payment || "دفع عند الاستلام";
+
+      document.getElementById("editStatus").value = o.status || "قيد التجهيز";
+      document.getElementById("editGift").value = (o.gift && o.gift !== "بدون إهداء") ? o.gift : "";
+      document.getElementById("editNotes").value = o.notes || "";
+
+      document.getElementById("editModal").classList.add("open");
+    }
+
+    function closeEditModal() {
+      document.getElementById("editModal").classList.remove("open");
+    }
+
+    async function saveEditedOrder() {
+      const orderId = document.getElementById("editOrderId").value;
+      const target = allOrders.find(o => o.id === orderId);
+      if (!target) return;
+
+      const newPhone = document.getElementById("editPhone").value.trim();
+      if (!newPhone) {
+        showToast("يرجى إدخال رقم الهاتف");
+        return;
+      }
+
+      const newLocation = document.getElementById("editLocation").value.trim();
+      const newItems = document.getElementById("editItems").value.trim();
+      const newQty = Math.max(1, Number(document.getElementById("editQty").value) || 1);
+      const newPrice = document.getElementById("editPrice").value !== "" ? Number(document.getElementById("editPrice").value) : 0;
+      const newPayment = document.getElementById("editPayment").value;
+      const newStatus = document.getElementById("editStatus").value;
+      const rawGift = document.getElementById("editGift").value.trim();
+      const newGift = rawGift ? rawGift : "بدون إهداء";
+      const newNotes = document.getElementById("editNotes").value.trim();
+
+      target.phone = newPhone;
+      target.location = newLocation;
+      target.items = newItems;
+      target.qty = newQty;
+      target.price = newPrice;
+      target.payment = newPayment;
+      target.status = newStatus;
+      target.gift = newGift;
+      target.notes = newNotes;
+      target.updatedAt = getLocalTimestamp();
+
+      persistCache();
+      updateStats();
+      renderOrders();
+      renderTools();
+      closeEditModal();
+      showToast("✅ تم حفظ تعديلات الطلب بنجاح");
+
+      try {
+        await sendToGoogleSheet({
+          action: "editOrder",
+          orderId: orderId,
+          phone: newPhone,
+          location: newLocation,
+          itemsSummary: newItems,
+          totalQty: newQty,
+          giftText: newGift,
+          totalPrice: newPrice,
+          paymentStatus: newPayment,
+          newStatus: newStatus,
+          notes: newNotes
+        });
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     async function changeOrderStatus(orderId, newStatus, addToBlacklist = false) {
