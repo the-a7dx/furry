@@ -479,6 +479,7 @@
 
     <div class="glass-card">
       <div class="section-title">📋 سجل الأرقام المحظورة</div>
+      <input type="search" id="blSearchInput" placeholder="🔍 ابحث بالرقم أو الاسم أو السبب..." oninput="renderTools()" style="margin-bottom:8px; padding:9px 12px; font-size:13px;" />
       <div id="blacklistContainer" style="font-size:12px;"></div>
     </div>
   </section>
@@ -542,6 +543,45 @@
         <button type="button" class="act-btn" style="padding:12px; font-size:13px;" onclick="closeEditModal()">إلغاء</button>
         <button type="button" class="submit-btn" style="padding:12px; font-size:14px;" onclick="saveEditedOrder()">💾 حفظ التعديلات</button>
       </div>
+
+      <div id="deleteInitialBox" style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--card-border);">
+        <button type="button" class="act-btn" style="width:100%; padding:10px; font-size:12.5px; color:var(--danger); border-color:rgba(217,48,37,0.35); background:rgba(217,48,37,0.06);" onclick="showDeleteConfirm()">🗑️ حذف الطلب نهائياً</button>
+      </div>
+
+      <div id="deleteConfirmBox" style="display:none; margin-top:10px; padding:10px; border-radius:14px; background:rgba(217,48,37,0.1); border:1px solid var(--danger);">
+        <div style="font-size:12px; font-weight:800; color:#a50e0e; margin-bottom:8px; text-align:center;">⚠️ تأكيد حذف هذا الطلب نهائياً؟ لا يمكن التراجع بعد الحذف.</div>
+        <div style="display:grid; grid-template-columns: 1fr 1.4fr; gap:8px;">
+          <button type="button" class="act-btn" style="padding:9px; font-size:12px;" onclick="hideDeleteConfirm()">تراجع</button>
+          <button type="button" class="submit-btn" style="padding:9px; font-size:12.5px; background:var(--danger); box-shadow:none;" onclick="confirmDeleteOrder()">✓ نعم، احذف الطلب</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- نافذة تعديل رقم محظور -->
+  <div id="editBlModal" class="modal-backdrop" onclick="if(event.target===this) closeEditBlacklistModal()">
+    <div class="modal-sheet">
+      <div class="modal-hdr">
+        <h3>✏️ تعديل بيانات المحظور</h3>
+        <button type="button" class="modal-close" onclick="closeEditBlacklistModal()">✕</button>
+      </div>
+      <input type="hidden" id="editBlIndex" />
+      <input type="hidden" id="editBlOldPhone" />
+
+      <label class="edit-lbl">📱 رقم الهاتف:</label>
+      <input type="tel" id="editBlPhone" placeholder="رقم الهاتف" />
+
+      <label class="edit-lbl">👤 الاسم (اختياري):</label>
+      <input type="text" id="editBlName" placeholder="الاسم" />
+
+      <label class="edit-lbl">📝 سبب الحظر:</label>
+      <input type="text" id="editBlReason" placeholder="السبب" />
+
+      <div style="display:grid; grid-template-columns: 1fr 2fr; gap:8px; margin-top:4px;">
+        <button type="button" class="act-btn" style="padding:12px; font-size:13px;" onclick="closeEditBlacklistModal()">إلغاء</button>
+        <button type="button" class="submit-btn" style="padding:12px; font-size:14px;" onclick="saveEditedBlacklist()">💾 حفظ التعديل</button>
+      </div>
     </div>
   </div>
 
@@ -567,7 +607,7 @@
   </nav>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyRS3wtlHAVVTAcxAG1pMrIQNNXfGS2CzhW5w7UL8nf6vo-gxM7eNb1d2Dl3IbOGv0fRA/exec";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw32SnVNXZEjuA_PZjnF1ovQWE0wrHYhm2wxzAjWRCzSyl86-OfX_5MMyAeYOGw_6IPWg/exec";
 
     const SIZES = ["S", "M", "L", "XL", "XXL", "XXXL"];
     const COLORS = [
@@ -1404,11 +1444,44 @@
       document.getElementById("editGift").value = (o.gift && o.gift !== "بدون إهداء") ? o.gift : "";
       document.getElementById("editNotes").value = o.notes || "";
 
+      hideDeleteConfirm();
       document.getElementById("editModal").classList.add("open");
     }
 
     function closeEditModal() {
+      hideDeleteConfirm();
       document.getElementById("editModal").classList.remove("open");
+    }
+
+    function showDeleteConfirm() {
+      document.getElementById("deleteInitialBox").style.display = "none";
+      document.getElementById("deleteConfirmBox").style.display = "block";
+    }
+
+    function hideDeleteConfirm() {
+      const initBox = document.getElementById("deleteInitialBox");
+      const confBox = document.getElementById("deleteConfirmBox");
+      if (initBox) initBox.style.display = "block";
+      if (confBox) confBox.style.display = "none";
+    }
+
+    async function confirmDeleteOrder() {
+      const orderId = document.getElementById("editOrderId").value;
+      if (!orderId) return;
+
+      allOrders = allOrders.filter(o => o.id !== orderId);
+      persistCache();
+      updateStats();
+      renderOrders();
+      renderTools();
+      closeEditModal();
+      showToast("🗑️ تم حذف الطلب");
+
+      try {
+        await sendToGoogleSheet({ action: "deleteOrder", orderId: orderId });
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     async function saveEditedOrder() {
@@ -1511,14 +1584,130 @@
       }
 
       const blBox = document.getElementById("blacklistContainer");
+      const blSearchEl = document.getElementById("blSearchInput");
+      const rawBlQuery = blSearchEl ? blSearchEl.value.trim().toLowerCase() : "";
+      const blDigitQuery = normalizeDigits(rawBlQuery);
+
+      const indexedBlacklist = blacklist
+        .map((b, idx) => ({ item: b, idx: idx }))
+        .filter(({ item: b }) => {
+          if (!rawBlQuery) return true;
+          const phoneDigits = normalizeDigits(b.phone);
+          const matchPhone = blDigitQuery.length > 0 && phoneDigits.includes(blDigitQuery);
+          const matchName = String(b.name || "").toLowerCase().includes(rawBlQuery);
+          const matchReason = String(b.reason || "").toLowerCase().includes(rawBlQuery);
+          return matchPhone || matchName || matchReason;
+        });
+
       if (blacklist.length === 0) {
         blBox.innerHTML = "لا توجد أرقام محظورة حالياً.";
+      } else if (indexedBlacklist.length === 0) {
+        blBox.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:14px;">لا توجد نتائج مطابقة لبحثك</div>`;
       } else {
-        blBox.innerHTML = blacklist.map(b => `
-          <div style="padding:8px 0; border-bottom:1px solid var(--card-border);">
-            <b style="color:var(--danger);">${b.phone}</b> — ${b.reason}
+        blBox.innerHTML = indexedBlacklist.map(({ item: b, idx }) => {
+          const safePhone = String(b.phone || "").replace(/'/g, "\'");
+          const nameTag = (b.name && b.name !== "غير معروف" && b.name !== "محظور") ? ` <span style="color:var(--text-main); font-weight:700;">(${b.name})</span>` : "";
+          return `
+          <div style="padding:10px 0; border-bottom:1px solid var(--card-border);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div>
+                <b style="color:var(--danger); direction:ltr; display:inline-block;">${b.phone}</b>${nameTag}
+                <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${b.reason || "بدون سبب"}</div>
+              </div>
+              <div style="display:flex; gap:5px; flex-shrink:0;">
+                <button type="button" class="copy-mini" style="background:rgba(89,17,17,0.12); color:var(--burgundy); border:1px solid var(--card-border);" onclick="openEditBlacklistModal(${idx})">✏️ تعديل</button>
+                <button type="button" class="copy-mini" style="background:rgba(217,48,37,0.12); color:var(--danger); border:1px solid rgba(217,48,37,0.3);" onclick="showBlDelConfirm(${idx})">🗑️ إزالة</button>
+              </div>
+            </div>
+            <div id="blDelConfirm-${idx}" style="display:none; margin-top:8px; padding:8px; border-radius:10px; background:rgba(217,48,37,0.09); border:1px solid var(--danger); justify-content:space-between; align-items:center; gap:6px;">
+              <span style="font-size:11px; font-weight:800; color:#a50e0e;">تأكيد إزالة الحظر عن ${b.phone}؟</span>
+              <div style="display:flex; gap:5px;">
+                <button type="button" class="act-btn" style="padding:4px 10px; font-size:11px;" onclick="hideBlDelConfirm(${idx})">تراجع</button>
+                <button type="button" class="copy-mini" style="background:var(--danger); padding:4px 10px;" onclick="confirmDeleteBlacklist(${idx}, '${safePhone}')">✓ إزالة</button>
+              </div>
+            </div>
           </div>
-        `).join("");
+        `;
+        }).join("");
+      }
+    }
+
+
+    function openEditBlacklistModal(idx) {
+      const b = blacklist[idx];
+      if (!b) return;
+      document.getElementById("editBlIndex").value = idx;
+      document.getElementById("editBlOldPhone").value = b.phone || "";
+      document.getElementById("editBlPhone").value = b.phone || "";
+      document.getElementById("editBlName").value = (b.name && b.name !== "غير معروف") ? b.name : "";
+      document.getElementById("editBlReason").value = b.reason || "";
+      document.getElementById("editBlModal").classList.add("open");
+    }
+
+    function closeEditBlacklistModal() {
+      document.getElementById("editBlModal").classList.remove("open");
+    }
+
+    async function saveEditedBlacklist() {
+      const idx = Number(document.getElementById("editBlIndex").value);
+      const oldPhone = document.getElementById("editBlOldPhone").value;
+      const target = blacklist[idx];
+      if (!target) return;
+
+      const newPhone = document.getElementById("editBlPhone").value.trim();
+      if (!newPhone) {
+        showToast("يرجى إدخال رقم الهاتف");
+        return;
+      }
+      const newName = document.getElementById("editBlName").value.trim() || "غير معروف";
+      const newReason = document.getElementById("editBlReason").value.trim() || "بلاغ احتيال";
+
+      target.phone = newPhone;
+      target.name = newName;
+      target.reason = newReason;
+      target.date = getLocalTimestamp();
+
+      persistCache();
+      renderTools();
+      closeEditBlacklistModal();
+      showToast("✅ تم تعديل بيانات المحظور");
+
+      try {
+        await sendToGoogleSheet({
+          action: "editBlacklist",
+          oldPhone: oldPhone,
+          phone: newPhone,
+          name: newName,
+          reason: newReason
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function showBlDelConfirm(idx) {
+      const el = document.getElementById(`blDelConfirm-${idx}`);
+      if (el) el.style.display = "flex";
+    }
+
+    function hideBlDelConfirm(idx) {
+      const el = document.getElementById(`blDelConfirm-${idx}`);
+      if (el) el.style.display = "none";
+    }
+
+    async function confirmDeleteBlacklist(idx, phone) {
+      blacklist.splice(idx, 1);
+      persistCache();
+      renderTools();
+      showToast("✅ تمت إزالة الرقم من قائمة الحظر");
+
+      try {
+        await sendToGoogleSheet({
+          action: "deleteBlacklist",
+          phone: phone
+        });
+      } catch (e) {
+        console.error(e);
       }
     }
 
